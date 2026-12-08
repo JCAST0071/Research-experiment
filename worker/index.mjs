@@ -22,8 +22,12 @@ function requireInput(condition, message = "Check the information you entered an
   if (!condition) throw new RequestError(400, message);
 }
 
+function readJsonBinding(value) {
+  return typeof value === "string" ? JSON.parse(value) : value;
+}
+
 function groupFor(env, id) {
-  const groups = JSON.parse(env.GROUPS_JSON);
+  const groups = readJsonBinding(env.GROUPS_JSON);
   if (typeof id !== "string" || !/^[a-zA-Z0-9_-]{1,80}$/.test(id) ||
       !Object.hasOwn(groups, id)) return null;
   const group = groups[id];
@@ -33,27 +37,54 @@ function groupFor(env, id) {
 
 function puzzleList(env, session, phase) {
   requireInput(Number.isInteger(session) && phases[session]?.includes(phase), "That phase is unavailable for this session.");
-  const list = JSON.parse(env.PUZZLES_JSON).filter(puzzle => puzzle.phase === phase);
+  let bank;
+  try {
+    bank = readJsonBinding(env.PUZZLES_JSON);
+  } catch {
+    throw new RequestError(503, "The puzzle list could not be read. Please contact the study organizer.");
+  }
+  if (bank == null) {
+    throw new RequestError(503, "The puzzle list is missing. Please contact the study organizer.");
+  }
+  if (!Array.isArray(bank) || bank.some(puzzle => !puzzle || typeof puzzle !== "object")) {
+    throw new RequestError(503, "The puzzle list format is invalid. Please contact the study organizer.");
+  }
+  const list = bank.filter(puzzle => puzzle.phase === phase);
   if (!list.length || new Set(list.map(puzzle => puzzle.id)).size !== list.length ||
       list.some(puzzle => typeof puzzle.id !== "string" || !/^[a-zA-Z0-9_-]{1,64}$/.test(puzzle.id) ||
         typeof puzzle.answer !== "string" || !box.test(puzzle.answer) ||
         !Array.isArray(puzzle.statements) || puzzle.statements.length !== 4 ||
         puzzle.statements.some(statement => typeof statement !== "string" || !statement.trim()) ||
         (phase === "practice" && (typeof puzzle.solution !== "string" || !puzzle.solution.trim())))) {
-    throw new Error("Invalid puzzle configuration");
+    throw new RequestError(503, "The puzzles for this phase are unavailable. Please contact the study organizer.");
   }
   return list;
 }
 
 async function save(env, type, records) {
-  if (!env.SHEET_TOKEN || !env.SHEET_URL) throw new Error("Sheet configuration missing");
-  const response = await fetch(env.SHEET_URL, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ token: env.SHEET_TOKEN, type, records }),
-    signal: AbortSignal.timeout(18000)
-  });
-  if (!response.ok || (await response.json()).ok !== true) throw new Error("Sheet write failed");
+  if (!env.SHEET_TOKEN || !env.SHEET_URL) {
+    throw new RequestError(503, "The study's Sheet connection is missing a setting. Please contact the study organizer.");
+  }
+  let response;
+  try {
+    response = await fetch(env.SHEET_URL, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ token: env.SHEET_TOKEN, type, records }),
+      signal: AbortSignal.timeout(18000)
+    });
+  } catch {
+    throw new RequestError(503, "The study could not reach the Sheet service. Please try again.");
+  }
+  const result = response.ok ? await response.json().catch(() => null) : null;
+  if (!result || typeof result.ok !== "boolean") {
+    throw new RequestError(503, "The Sheet web app did not return a save result. Please contact the study organizer.");
+  }
+  if (result.ok) return;
+  if (result.code === "authorization") {
+    throw new RequestError(503, "The Sheet web app rejected the study credentials. Please contact the study organizer.");
+  }
+  throw new RequestError(503, "The Sheet web app could not save the response. Please contact the study organizer.");
 }
 
 async function submit(env, body, puzzles) {
@@ -80,10 +111,18 @@ async function submit(env, body, puzzles) {
 }
 
 async function geminiReply(env, group, puzzle, history, message) {
-  const prompt = JSON.parse(env.AI_INSTRUCTIONS_JSON)[group];
+  if (!env.GEMINI_API_KEY?.trim()) {
+    throw new RequestError(503, "The helper is missing its Gemini API key. Please tell the study organizer.");
+  }
+  let prompt;
+  try {
+    prompt = readJsonBinding(env.AI_INSTRUCTIONS_JSON)?.[group];
+  } catch {
+    throw new RequestError(503, "The helper instructions could not be read. Please tell the study organizer.");
+  }
   if (typeof prompt !== "string" || !prompt.includes("[puzzle text]") ||
       (group === "hint" && (!prompt.includes("[X]") || !prompt.includes("[solution]")))) {
-    throw new Error("AI instructions missing");
+    throw new RequestError(503, "The helper instructions are incomplete. Please tell the study organizer.");
   }
   const puzzleText = puzzle.statements.map((statement, i) => (i + 1) + ". " + statement).join("\n");
   let instructions = prompt.replace("[puzzle text]", () => puzzleText);
@@ -93,11 +132,12 @@ async function geminiReply(env, group, puzzle, history, message) {
     generationConfig.responseMimeType = "application/json";
     generationConfig.responseJsonSchema = { type: "string", enum: Object.values(hints) };
   }
-  const model = env.GEMINI_MODEL || "gemini-3.8-flash";
-  const response = await fetch("https://generativelanguage.googleapis.com/v1beta/models/" +
-    encodeURIComponent(model) + ":generateContent", {
+  const model = env.GEMINI_MODEL?.trim() || "gemini-3.8-flash";
+  const url = "https://generativelanguage.googleapis.com/v1beta/models/" +
+    encodeURIComponent(model) + ":generateContent";
+  const options = {
     method: "POST",
-    headers: { "Content-Type": "application/json", "x-goog-api-key": env.GEMINI_API_KEY },
+    headers: { "Content-Type": "application/json", "x-goog-api-key": env.GEMINI_API_KEY.trim() },
     body: JSON.stringify({
       systemInstruction: { parts: [{ text: instructions }] },
       contents: [...history, { role: "user", text: message }].map(turn => ({
@@ -106,12 +146,31 @@ async function geminiReply(env, group, puzzle, history, message) {
       generationConfig
     }),
     signal: AbortSignal.timeout(60000)
-  });
-  if (!response.ok) throw new Error("Gemini request failed");
-  const result = await response.json();
-  const output = result.candidates?.[0]?.content?.parts
+  };
+  let response;
+  try {
+    response = await fetch(url, options);
+    if (response.status === 503) {
+      await response.body?.cancel();
+      await new Promise(resolve => setTimeout(resolve, 1000 + Math.random() * 500));
+      response = await fetch(url, options);
+    }
+  } catch {
+    throw new RequestError(503, "The helper could not reach Gemini in time. You can try again or continue with the puzzle.");
+  }
+  if (response.status === 429) {
+    throw new RequestError(429, "Gemini is limiting requests for this study (429). Wait a moment and try again, or continue with the puzzle.");
+  }
+  if (response.status >= 500) {
+    throw new RequestError(503, "Gemini is temporarily unavailable (" + response.status + "). Try again shortly or continue with the puzzle.");
+  }
+  if (!response.ok) {
+    throw new RequestError(503, "Gemini rejected the helper request (" + response.status + "). Please tell the study organizer.");
+  }
+  const result = await response.json().catch(() => null);
+  const output = result?.candidates?.[0]?.content?.parts
     ?.filter(part => !part.thought).map(part => part.text || "").join("").trim();
-  if (!output) throw new Error("Gemini returned no text");
+  if (!output) throw new RequestError(503, "Gemini returned no reply. Try rephrasing your message or continue with the puzzle.");
   if (group === "answer") {
     const promptPrefix = prompt.split("[puzzle text]")[0].trim().toLowerCase();
     if (output.includes(instructions) || (promptPrefix && output.toLowerCase().includes(promptPrefix))) {
@@ -161,7 +220,8 @@ export class PracticeChat {
       conversation.history.push({ role: "user", text: message }, { role: "model", text: reply });
       await this.ctx.storage.put("conversation", conversation);
       return Response.json({ reply });
-    } catch {
+    } catch (error) {
+      if (error instanceof RequestError) return Response.json({ error: error.message }, { status: error.status });
       return Response.json({ error: "The helper could not send a reply. You can try again or continue with the puzzle." }, { status: 503 });
     } finally {
       this.busy = false;

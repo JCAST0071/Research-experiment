@@ -46,6 +46,8 @@ If you change the Apps Script code later, save it, then open **Deploy → Manage
 
 4. Copy the `https://…workers.dev` URL printed by the deploy command. Keep this terminal folder handy for deployments after code edits. [Cloudflare Wrangler configuration](https://developers.cloudflare.com/workers/wrangler/configuration/)
 
+If your terminal is in the top-level project folder next to this README, deploy updates with `npx wrangler deploy --config worker/wrangler.jsonc`. The explicit config selects the existing `logic-puzzle-experiment` Worker. If Wrangler offers to set up a new project and detects the `docs` folder, cancel the prompt and use the explicit config command.
+
 ## 4. Add the private values in Cloudflare
 
 In the Cloudflare dashboard, open **Workers & Pages → logic-puzzle-experiment → Settings → Variables and Secrets**. Add each row below as a **Secret**, using the exact name shown. Save and deploy changes in the dashboard. Paste the puzzle bank, participant assignments, and prompts directly into their secret fields. Keep these values out of repository files and GitHub, including private repositories. [Cloudflare Worker secrets](https://developers.cloudflare.com/workers/configuration/secrets/)
@@ -110,6 +112,12 @@ estimatedScore, secondsSpent, tabSwitchCount, timestamp
 `answers`, `correct`, and `secondsSpent` are JSON text. Each timing measures elapsed seconds from when a step appears until the participant advances, including time with the page hidden. Session 1 records the initial tip-sheet step in practice. Tests record the estimate step. Each phase counts transitions to hidden through `visibilitychange`, such as switching tabs or minimizing the window. Timestamps use UTC. Progress on an unfinished phase is held in the open page. Refreshing or closing it resets the on-screen flow. Already saved rows remain.
 
 ## Pilot checklist
+
+If the site accepts your ID but the Practice screen shows **The service could not finish this request**, check the `PUZZLES_JSON` secret on the deployed Worker. Paste the complete list from its opening `[` to its closing `]`, including the practice entries. Paste only the JSON, without Markdown backticks or an extra pair of quotes around the list. Save and deploy the secret, then click **Try again** on the Practice screen.
+
+If a **Saving your responses** screen shows an error, check that Cloudflare's `SHEET_URL` is the Apps Script deployment URL ending in `/exec`. In Apps Script, check that the deployment runs as **Me** with access set to **Anyone**, that `SPREADSHEET_ID` is the Sheet ID from section 2, and that the `SHEET_TOKEN` values match exactly in Apps Script and Cloudflare. After fixing the connection, click **Try again** on the existing screen to resend the responses.
+
+To check whether Apps Script can open your Sheet, select `checkSheetSetup` in the Apps Script editor's function dropdown and click **Run**. Approve the spreadsheet permission if prompted. The **Execution log** should show **Sheet connection OK**. After clicking **Try again** on the participant site, open **Executions** in Apps Script and look for a new `doPost` entry. Its log identifies a token mismatch or write failure. If no new entry appears, check the deployment URL and access settings.
 
 - [ ] **Invalid ID.** Try an ID absent from the secret. Confirm the page reports it as unrecognized and stays on consent.
 - [ ] **No helper, Session 1.** Confirm the flow is consent, tip sheet, two practice puzzles, two Test A puzzles, estimate, and thank-you. Confirm practice has only the tip sheet, Next requires an answer, and the test sidebar displays the restriction.

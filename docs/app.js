@@ -96,22 +96,71 @@ async function loadPhase(newPhase) {
   });
 }
 
+function appendReply(parent, reply) {
+  const mathSymbols = {
+    rightarrow: "→", leftarrow: "←", leftrightarrow: "↔", Rightarrow: "⇒",
+    Leftrightarrow: "⇔", implies: "⇒", neg: "¬", lnot: "¬",
+    land: "∧", lor: "∨", times: "×", neq: "≠", leq: "≤", geq: "≥"
+  };
+  const readable = reply.replace(/\$\$?([^$\n]+)\$\$?|\\\((.*?)\\\)|\\\[(.*?)\\\]/g,
+    (match, dollars, inline, block) => (dollars ?? inline ?? block)
+      .replace(/\\([A-Za-z]+)/g, (command, name) => mathSymbols[name] ?? command));
+
+  function appendInline(line, text) {
+    for (const part of text.split(/(\*\*\*[^*]+\*\*\*|\*\*[^*]+\*\*|\*[^*]+\*|`[^`]+`)/g)) {
+      const formatted = part.match(/^(\*\*\*|\*\*|\*|`)(.+)\1$/);
+      if (!formatted) {
+        line.append(document.createTextNode(part));
+        continue;
+      }
+      const [, marker, content] = formatted;
+      const tag = { "***": "strong", "**": "strong", "*": "em", "`": "code" }[marker];
+      line.append(element(tag, content));
+    }
+  }
+
+  let list;
+  for (const raw of readable.split(/\r?\n/)) {
+    const line = raw.trim();
+    const item = line.match(/^(?:([-*+])|(\d+)[.)])\s+(.+)$/);
+    if (item) {
+      const tag = item[2] ? "ol" : "ul";
+      if (list?.localName !== tag) {
+        list = element(tag, null, item[2] ? { start: item[2] } : {});
+        parent.append(list);
+      }
+      const entry = element("li");
+      appendInline(entry, item[3]);
+      list.append(entry);
+      continue;
+    }
+    list = undefined;
+    if (!line || /^(?:\*{3,}|-{3,}|_{3,})$/.test(line)) continue;
+    const heading = line.match(/^#{1,6}\s+(.+?)\s*#*$/);
+    const block = element(heading ? "h3" : "p");
+    appendInline(block, heading ? heading[1] : line);
+    parent.append(block);
+  }
+}
+
 function chatPanel(puzzle, next) {
   const section = element("section", null, { id: "chat-panel", role: "tabpanel", "aria-labelledby": "chat-tab" });
   const transcript = element("div", null, { class: "transcript", role: "log", "aria-label": "Conversation" });
   const form = element("form");
-  const message = element("textarea", null, { id: "message", rows: "3", maxlength: "500", required: "" });
+  const message = element("textarea", null, { id: "message", rows: "4", maxlength: "500", required: "" });
   const send = element("button", "Send", { type: "submit" });
   const status = element("p", null, { class: "status", role: "status" });
   form.append(element("label", "Message", { for: "message" }), message, send, status);
   section.append(transcript, form);
   const history = [];
 
-  function renderTurn(label, text) {
-    const turn = element("p");
-    turn.append(element("strong", label + " "), document.createTextNode(text));
+  function renderTurn(label, text, isReply = false) {
+    const turn = element("div", null, { class: "turn" });
+    turn.append(element("strong", label, { class: "speaker" }));
+    if (isReply) appendReply(turn, text);
+    else turn.append(element("p", text, { class: "student-message" }));
     transcript.append(turn);
-    transcript.scrollTop = transcript.scrollHeight;
+    transcript.scrollTop = turn.offsetTop;
   }
 
   form.addEventListener("submit", async event => {
@@ -125,7 +174,7 @@ function chatPanel(puzzle, next) {
         id: participant, session, phase, puzzleId: puzzle.id, history: history.slice(-8), message: text
       });
       renderTurn("You", text);
-      renderTurn("AI Helper", reply);
+      renderTurn("AI Helper", reply, true);
       history.push({ role: "user", text }, { role: "model", text: reply });
       status.textContent = "";
       message.value = "";

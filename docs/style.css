@@ -15,6 +15,7 @@ h2 { font-size: 1.2rem; }
 .panel { background: #fff; border: 1px solid var(--line); border-radius: 14px; padding: clamp(18px, 4vw, 32px); min-width: 0; }
 .narrow { max-width: 610px; margin: 0 auto; }
 .split { display: grid; grid-template-columns: 1.25fr 1fr; gap: 18px; align-items: start; }
+.split:has(#chat-tab[aria-selected=true]) { grid-template-columns: 1fr 1.25fr; }
 form, fieldset { display: grid; gap: 10px; }
 fieldset { border: 0; padding: 0; margin: 0 0 12px; }
 legend { font-weight: 650; margin-bottom: 8px; }
@@ -35,6 +36,14 @@ button:disabled { opacity: .6; cursor: default; }
 .tabs { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 16px; }
 .tabs button { background: #eef4ef; color: #244638; }
 .tabs [aria-selected=true] { background: var(--green); color: white; }
-.transcript { max-height: 300px; overflow: auto; margin-bottom: 12px; }
-.transcript p { background: #eef4ef; border-radius: 8px; margin: 7px 0; padding: 8px 10px; white-space: pre-wrap; overflow-wrap: anywhere; }
-@media (max-width: 700px) { .split { grid-template-columns: 1fr; } }
+.transcript { position: relative; max-height: clamp(320px, 60vh, 660px); overflow: auto; margin-bottom: 12px; }
+.turn { background: #eef4ef; border-radius: 8px; margin: 0 0 8px; padding: 12px 14px; overflow-wrap: anywhere; }
+.turn .speaker { display: block; margin-bottom: 5px; }
+.turn p, .turn h3, .turn ul, .turn ol { margin: 0 0 8px; }
+.turn h3 { font-size: 1.05rem; }
+.turn ul, .turn ol { padding-inline-start: 1.4em; }
+.turn > :last-child { margin-bottom: 0; }
+.student-message { white-space: pre-wrap; }
+@media (max-width: 700px) {
+  .split, .split:has(#chat-tab[aria-selected=true]) { grid-template-columns: 1fr; }
+}
