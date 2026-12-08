@@ -124,7 +124,10 @@ async function geminiReply(env, group, puzzle, history, message) {
       (group === "hint" && (!prompt.includes("[X]") || !prompt.includes("[solution]")))) {
     throw new RequestError(503, "The helper instructions are incomplete. Please tell the study organizer.");
   }
-  const puzzleText = puzzle.statements.map((statement, i) => (i + 1) + ". " + statement).join("\n");
+  const puzzleText = [
+    "One box holds a coin. Exactly one statement is true.",
+    ...puzzle.statements.map((statement, i) => (i + 1) + ". " + statement)
+  ].join("\n");
   let instructions = prompt.replace("[puzzle text]", () => puzzleText);
   const generationConfig = { maxOutputTokens: 4096, thinkingConfig: { thinkingLevel: "LOW" } };
   if (group === "hint") {

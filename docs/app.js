@@ -38,6 +38,29 @@ function panel(title) {
   return card;
 }
 
+function tipSheet() {
+  const visual = element("figure", null, { class: "tip-visual" });
+  visual.append(element("figcaption", "Example checks for two candidate boxes"));
+  for (const [label, checks, result] of [
+    ["First candidate", [true, false, false, false], "1 true → Keep this box"],
+    ["Second candidate", [true, false, true, false], "2 true → Rule out this box"]
+  ]) {
+    const example = element("div", null, { class: "tip-example" });
+    const statements = element("dl", null, { class: "tip-checks" });
+    checks.forEach((isTrue, index) => {
+      const check = element("div", null, { class: isTrue ? "true-check" : "false-check" });
+      check.append(element("dt", String(index + 1), { "aria-label": "Statement " + (index + 1) }),
+        element("dd", isTrue ? "True" : "False"));
+      statements.append(check);
+    });
+    example.append(element("strong", label), statements, element("p", result));
+    visual.append(example);
+  }
+  const content = element("div");
+  content.append(element("p", tip), visual);
+  return content;
+}
+
 async function api(path, body) {
   let response;
   try {
@@ -87,7 +110,7 @@ async function loadPhase(newPhase) {
 
   const tips = panel("Tip sheet");
   const next = element("button", "Start practice", { class: "primary" });
-  tips.append(element("p", tip), next);
+  tips.append(tipSheet(), next);
   show(tips);
   stepStart = performance.now();
   next.addEventListener("click", () => {
@@ -194,13 +217,13 @@ function sidebar(puzzle, next) {
     return aside;
   }
   if (!chatEnabled) {
-    aside.append(element("h2", "Tip sheet"), element("p", tip));
+    aside.append(element("h2", "Tip sheet"), tipSheet());
     return aside;
   }
 
   const tabs = element("div", null, { class: "tabs", role: "tablist", "aria-label": "Practice resources" });
   const tips = element("div", null, { id: "tip-panel", role: "tabpanel", "aria-labelledby": "tip-tab", tabindex: "0" });
-  tips.append(element("p", tip));
+  tips.append(tipSheet());
   const helper = chatPanel(puzzle, next);
   const panels = [tips, helper];
   const buttons = ["Tip sheet", "AI Helper"].map((label, index) =>

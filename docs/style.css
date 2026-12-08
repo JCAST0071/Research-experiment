@@ -44,6 +44,15 @@ button:disabled { opacity: .6; cursor: default; }
 .turn ul, .turn ol { padding-inline-start: 1.4em; }
 .turn > :last-child { margin-bottom: 0; }
 .student-message { white-space: pre-wrap; }
+.tip-visual { margin: 0 0 16px; }
+.tip-visual figcaption { font-weight: 650; margin-bottom: 8px; }
+.tip-example { padding: 10px; border: 1px solid var(--line); border-radius: 8px; margin-bottom: 8px; }
+.tip-example p { margin: 0; font-size: .92rem; }
+.tip-checks { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px; margin: 6px 0; }
+.tip-checks div { border-radius: 6px; text-align: center; padding: 3px; font-size: .84rem; }
+.tip-checks dd { margin: 0; font-weight: 650; }
+.true-check { color: #184a35; background: #dceee3; }
+.false-check { color: #614431; background: #f5ece4; }
 @media (max-width: 700px) {
   .split, .split:has(#chat-tab[aria-selected=true]) { grid-template-columns: 1fr; }
 }
