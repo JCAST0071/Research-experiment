@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="referrer" content="no-referrer">
+  <title>Logic Puzzle Study</title>
+  <link rel="stylesheet" href="style.css">
+  <script src="config.js" defer></script>
+  <script src="app.js" defer></script>
+</head>
+<body>
+  <main>
+    <header class="masthead">Logic Puzzle Study</header>
+    <section id="screen"></section>
+  </main>
+  <template id="consent">
+    <div class="panel narrow">
+      <h1>Take part in the study</h1>
+      <p>Participation is voluntary. Your answers and chat messages are recorded under your ID. Do not type your name or any personal information. You may stop at any time.</p>
+      <form id="entry">
+        <label for="participant">Participant ID</label>
+        <input id="participant" type="text" required maxlength="80" autocomplete="off" autocapitalize="off" spellcheck="false">
+        <label for="session">Session</label>
+        <select id="session" required>
+          <option value="">Choose your session</option>
+          <option value="1">Session 1</option>
+          <option value="2">Session 2</option>
+        </select>
+        <button type="submit">Agree and start</button>
+        <p class="status" role="status"></p>
+      </form>
+    </div>
+  </template>
+</body>
+</html>
