@@ -96,6 +96,13 @@ In the Cloudflare dashboard, open **Workers & Pages → logic-puzzle-experiment 
 3. Open the repository's **Settings → Pages**. Under **Build and deployment**, select **Deploy from a branch**, choose your default branch, usually `main`, and choose **/docs**. Click **Save**. [GitHub Pages publishing instructions](https://docs.github.com/en/pages/getting-started-with-github-pages/configuring-a-publishing-source-for-your-github-pages-site)
 4. Wait for the Pages address to appear in **Settings → Pages**. Open that address and verify that its origin matches `ALLOWED_ORIGIN`. Give participants the Pages address, their own ID, and the session number they should select.
 
+## Launch the study
+
+1. In Cloudflare, set `GROUPS_JSON` to your real participant assignments. Give each person a unique random ID, assign the conditions according to your study plan, and use the same ID for both sessions. Remove pilot IDs from the active list when you no longer need them. Save and deploy the secret.
+2. Keep the pilot rows separate from the study analysis by filtering on their participant IDs. Open the connected Google Sheet and confirm that you can identify pilot rows in both `results` and `chat`.
+3. Give each participant the GitHub Pages link, their own ID, and their assigned session number. Session 1 contains practice and Test A. Session 2 starts with Test B. Both tests prohibit the tip sheet and AI. Send Session 2 instructions when participants are due to take it.
+4. Keep the puzzle bank, model, and prompts fixed during collection. The built-in practice helper records exchanges in your Sheet. Chats on a separate AI service need their own logging before they can be included in the same dataset.
+
 ## What the Sheet records
 
 The `results` tab stores one row per participant, session, and completed phase. Practice saves results before Test A starts and leaves the estimate cell blank. The Worker stores answers, per-puzzle correctness and the total correct in the Sheet. Participants see a thank-you page after the test saves. A repeated submission for the same participant, session, and phase keeps the first saved row.
