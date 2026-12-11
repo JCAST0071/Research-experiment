@@ -1,6 +1,5 @@
 const COLUMNS = [
   'participantId', 'session', 'phase', 'puzzleId', 'role', 'text', 'answers',
-  'correct', 'score', 'estimatedScore', 'secondsSpent', 'tabSwitchCount', 'timestamp'
 ];
 
 function checkSheetSetup() {

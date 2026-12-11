@@ -1,7 +1,6 @@
 "use strict";
 
 const screen = document.querySelector("#screen");
-const tip = "Four boxes (A, B, C, D) hold one coin in total. Exactly one of the four statements is true. To solve it: (1) Pretend the coin is in one box and check whether each statement would be true or false. (2) Count the true statements. (3) Keep the box only if exactly one statement is true. (4) If two statements contradict each other, exactly one of them is true, so the other statements must be false.";
 const phaseTitles = { practice: "Practice", "test-a": "Test A", "test-b": "Test B" };
 let participant;
 let session;
@@ -39,25 +38,19 @@ function panel(title) {
 }
 
 function tipSheet() {
-  const visual = element("figure", null, { class: "tip-visual" });
-  visual.append(element("figcaption", "Example checks for two candidate boxes"));
-  for (const [label, checks, result] of [
-    ["First candidate", [true, false, false, false], "1 true → Keep this box"],
-    ["Second candidate", [true, false, true, false], "2 true → Rule out this box"]
-  ]) {
-    const example = element("div", null, { class: "tip-example" });
-    const statements = element("dl", null, { class: "tip-checks" });
-    checks.forEach((isTrue, index) => {
-      const check = element("div", null, { class: isTrue ? "true-check" : "false-check" });
-      check.append(element("dt", String(index + 1), { "aria-label": "Statement " + (index + 1) }),
-        element("dd", isTrue ? "True" : "False"));
-      statements.append(check);
-    });
-    example.append(element("strong", label), statements, element("p", result));
-    visual.append(example);
-  }
-  const content = element("div");
-  content.append(element("p", tip), visual);
+  const content = element("div", null, { class: "tip-content" });
+  content.append(
+    element("img", null, {
+      src: "img/four-labeled-boxes.png", width: "2172", height: "724",
+      alt: "Four cardboard boxes labeled Box A, Box B, Box C, and Box D."
+    }),
+    element("p", "Four boxes (A, B, C, D) hold one coin in total."),
+    element("img", null, {
+      src: "img/assume-coin-in-box.png", width: "1774", height: "887",
+      alt: "Step 1. Assume the coin is in one box. Box A is shown as an example hypothesis."
+    }),
+    element("p", "Exactly one of the four statements is true. To solve it: (1) Pretend the coin is in one box and check whether each statement would be true or false. (2) Count the true statements. (3) Keep the box only if exactly one statement is true. (4) If two statements contradict each other, exactly one of them is true, so the other statements must be false.")
+  );
   return content;
 }
 
