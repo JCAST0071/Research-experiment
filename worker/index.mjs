@@ -50,7 +50,7 @@ function puzzleList(env, session, phase) {
     throw new RequestError(503, "The puzzle list format is invalid. Please contact the study organizer.");
   }
   const list = bank.filter(puzzle => puzzle.phase === phase);
-  if (!list.length || new Set(list.map(puzzle => puzzle.id)).size !== list.length ||
+  if (!list.length || new Set(bank.map(puzzle => puzzle.id)).size !== bank.length ||
       list.some(puzzle => typeof puzzle.id !== "string" || !/^[a-zA-Z0-9_-]{1,64}$/.test(puzzle.id) ||
         typeof puzzle.answer !== "string" || !box.test(puzzle.answer) ||
         !Array.isArray(puzzle.statements) || puzzle.statements.length !== 4 ||
@@ -103,9 +103,20 @@ async function submit(env, body, puzzles) {
       Number.isFinite(secondsSpent[step]) && secondsSpent[step] >= 0));
   requireInput(answers && Object.keys(answers).length === puzzles.length &&
     puzzles.every(({ id }) => Object.hasOwn(answers, id) && typeof answers[id] === "string" && box.test(answers[id])));
-  const correct = Object.fromEntries(puzzles.map(puzzle => [puzzle.id, answers[puzzle.id] === puzzle.answer]));
+  let scoredAnswers = answers;
+  if (phase === "practice") {
+    const entries = await Promise.all(puzzles.map(async puzzle => {
+      const response = await env.CHAT_LIMITER.getByName(id + ":" + puzzle.id)
+        .fetch("https://study.internal/check");
+      if (!response.ok) throw new Error("Could not read the first attempt");
+      const { answer } = await response.json();
+      return [puzzle.id, answer ?? answers[puzzle.id]];
+    }));
+    scoredAnswers = Object.fromEntries(entries);
+  }
+  const correct = Object.fromEntries(puzzles.map(puzzle => [puzzle.id, scoredAnswers[puzzle.id] === puzzle.answer]));
   const score = Object.values(correct).filter(Boolean).length;
-  await save(env, "results", [{ participantId: id, session, phase, answers, correct,
+  await save(env, "results", [{ participantId: id, session, phase, answers: scoredAnswers, correct,
     score, estimatedScore, secondsSpent, tabSwitchCount }]);
   return { ok: true };
 }
@@ -204,6 +215,24 @@ export class PracticeChat {
   }
 
   async fetch(request) {
+    if (new URL(request.url).pathname === "/check") {
+      if (request.method === "GET") {
+        const attempt = await this.ctx.storage.get("firstAttempt");
+        return Response.json({ answer: attempt?.answer ?? null });
+      }
+      const { answer, correct } = await request.json();
+      const attempt = await this.ctx.storage.transaction(async transaction => {
+        const stored = await transaction.get("firstAttempt");
+        if (stored) return stored;
+        const first = { answer, correct };
+        await transaction.put("firstAttempt", first);
+        return first;
+      });
+      if (attempt.answer !== answer) {
+        return Response.json({ error: "You already checked a different answer for this puzzle. Select your original answer to continue." }, { status: 409 });
+      }
+      return Response.json({ correct: attempt.correct });
+    }
     if (this.busy) return Response.json({ error: "The helper is still working. Try again shortly." }, { status: 409 });
     this.busy = true;
     try {
@@ -257,7 +286,7 @@ export default {
         const puzzles = puzzleList(env, Number(url.searchParams.get("session")), url.searchParams.get("phase"));
         return json({ puzzles: puzzles.map(({ id, statements }) => ({ id, statements })) });
       }
-      if (request.method !== "POST" || !["/chat", "/submit"].includes(url.pathname)) {
+      if (request.method !== "POST" || !["/chat", "/submit", "/check"].includes(url.pathname)) {
         return json({ error: "Endpoint unavailable." }, 404);
       }
       requireInput(request.headers.get("Content-Type")?.split(";")[0] === "application/json");
@@ -283,6 +312,17 @@ export default {
       const { id, session, phase, puzzleId, message } = body;
       const group = groupFor(env, id);
       if (!group) throw new RequestError(403, "Participant ID unavailable.");
+      if (url.pathname === "/check") {
+        const { answer } = body;
+        requireInput(typeof answer === "string" && box.test(answer));
+        const puzzle = puzzleList(env, 1, "practice").find(item => item.id === puzzleId);
+        if (!puzzle) throw new RequestError(404, "This puzzle cannot be checked.");
+        const response = await env.CHAT_LIMITER.getByName(id + ":" + puzzleId)
+          .fetch("https://study.internal/check", {
+            method: "POST", body: JSON.stringify({ answer, correct: answer === puzzle.answer })
+          });
+        return json(await response.json(), response.status);
+      }
       if (url.pathname === "/chat" && (phase !== "practice" || group === "none")) {
         throw new RequestError(403, "The AI helper is unavailable for this phase.");
       }

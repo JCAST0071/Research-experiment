@@ -161,15 +161,23 @@ function appendReply(parent, reply) {
   }
 }
 
-function chatPanel(puzzle, next) {
+function chatPanel(puzzle, tipHeading, setChatBusy) {
   const section = element("section", null, { class: "panel", "aria-labelledby": "chat-title" });
+  const heading = element("div", null, { class: "chat-heading" });
+  const tipButton = element("button", "Go to tip sheet", { type: "button" });
+  tipButton.addEventListener("click", () => {
+    tipHeading.focus({ preventScroll: true });
+    const behavior = window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth";
+    tipHeading.scrollIntoView({ behavior, block: "start" });
+  });
+  heading.append(element("h2", "AI Helper", { id: "chat-title" }), tipButton);
   const transcript = element("div", null, { class: "transcript", role: "log", "aria-label": "Conversation" });
   const form = element("form");
   const message = element("textarea", null, { id: "message", rows: "4", maxlength: "500", required: "" });
   const send = element("button", "Send", { type: "submit" });
   const status = element("p", null, { class: "status", role: "status" });
   form.append(element("label", "Message", { for: "message" }), message, send, status);
-  section.append(element("h2", "AI Helper", { id: "chat-title" }), transcript, form);
+  section.append(heading, transcript, form);
   const history = [];
 
   function renderTurn(label, text, isReply = false) {
@@ -185,7 +193,8 @@ function chatPanel(puzzle, next) {
     event.preventDefault();
     const text = message.value.trim();
     if (!text || send.disabled) return;
-    next.disabled = send.disabled = message.readOnly = true;
+    send.disabled = message.readOnly = true;
+    setChatBusy(true);
     status.textContent = "Thinking…";
     try {
       const { reply } = await api("/chat", {
@@ -199,7 +208,8 @@ function chatPanel(puzzle, next) {
     } catch (error) {
       status.textContent = error.message;
     } finally {
-      next.disabled = send.disabled = message.readOnly = false;
+      send.disabled = message.readOnly = false;
+      setChatBusy(false);
     }
   });
   return section;
@@ -207,6 +217,7 @@ function chatPanel(puzzle, next) {
 
 function showPuzzle(index) {
   const puzzle = puzzles[index];
+  const isPractice = phase === "practice";
   const frame = element("div", null, { class: "split" });
   const card = element("section", null, { class: "panel" });
   const statements = element("ol");
@@ -214,6 +225,12 @@ function showPuzzle(index) {
   const form = element("form");
   const options = element("fieldset");
   const next = element("button", "Next", { type: "submit" });
+  const checkAnswer = element("button", "Check answer", { type: "submit" });
+  const feedback = element("p", null, { class: "feedback", role: "status" });
+  const errorStatus = element("p", null, { class: "status", role: "alert" });
+  let checking = false;
+  let chatBusy = false;
+  const updateButtons = () => { next.disabled = checkAnswer.disabled = checking || chatBusy; };
   options.append(element("legend", "Where is the coin?"));
   for (const box of ["A", "B", "C", "D"]) {
     const label = element("label", null, { class: "choice" });
@@ -221,17 +238,27 @@ function showPuzzle(index) {
       document.createTextNode("Box " + box));
     options.append(label);
   }
-  form.append(options, next);
+  form.append(options);
+  if (isPractice) {
+    next.hidden = true;
+    form.append(checkAnswer, feedback, errorStatus);
+  }
+  form.append(next);
   card.append(element("h1", phaseTitles[phase] + " · Puzzle " + (index + 1) + " of " + puzzles.length),
     element("p", "One box holds a coin. Exactly one statement is true."), statements, form);
-  if (phase === "practice") {
+  if (isPractice) {
     const tips = element("aside", null, { class: "panel", "aria-label": "Tip sheet" });
-    tips.append(element("h2", "Tip sheet"), tipSheet());
-    const left = element("div", null, { class: "puzzle-stack" });
-    left.append(card, tips);
-    frame.append(left);
-    if (chatEnabled) frame.append(chatPanel(puzzle, next));
-    else frame.className = "puzzle-stack narrow";
+    const tipHeading = element("h2", "Tip sheet", { tabindex: "-1" });
+    tips.append(tipHeading, tipSheet());
+    if (chatEnabled) {
+      frame.classList.add("split-with-chat");
+      frame.append(card, chatPanel(puzzle, tipHeading, busy => {
+        chatBusy = busy;
+        updateButtons();
+      }), tips);
+    } else {
+      frame.append(card, tips);
+    }
   } else {
     const restriction = element("aside", null, { class: "panel" });
     restriction.append(element("p", "No AI, notes, or tip sheet during this test."));
@@ -240,13 +267,42 @@ function showPuzzle(index) {
   show(frame);
   stepStart = performance.now();
 
-  form.addEventListener("submit", event => {
+  form.addEventListener("submit", async event => {
     event.preventDefault();
     if (next.disabled) return;
-    answers[puzzle.id] = new FormData(form).get("box");
-    finishStep("puzzle:" + puzzle.id);
+    const timingKey = "puzzle:" + puzzle.id;
+    if (isPractice && !Object.hasOwn(answers, puzzle.id)) {
+      const answer = new FormData(form).get("box");
+      if (!answer) return;
+      finishStep(timingKey);
+      checking = options.disabled = true;
+      updateButtons();
+      feedback.textContent = "Checking…";
+      errorStatus.textContent = "";
+      try {
+        const result = await api("/check", { id: participant, puzzleId: puzzle.id, answer });
+        if (typeof result.correct !== "boolean") throw new Error("Could not check your answer. Please try again.");
+        answers[puzzle.id] = answer;
+        feedback.textContent = result.correct ? "Correct" : "Not correct";
+        checkAnswer.hidden = true;
+        next.hidden = false;
+      } catch (error) {
+        feedback.textContent = "";
+        errorStatus.textContent = error.message;
+        options.disabled = false;
+      } finally {
+        checking = false;
+        updateButtons();
+        if (!next.hidden) next.focus();
+      }
+      return;
+    }
+    if (!isPractice) {
+      answers[puzzle.id] = new FormData(form).get("box");
+      finishStep(timingKey);
+    }
     if (index + 1 < puzzles.length) showPuzzle(index + 1);
-    else if (phase === "practice") savePhase(null);
+    else if (isPractice) savePhase(null);
     else showEstimate();
   });
 }
