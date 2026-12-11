@@ -48,10 +48,6 @@ function tipSheet() {
   content.append(
     element("p", "Four boxes (A, B, C, D) hold one coin in total."),
     element("img", null, {
-      src: "img/four-labeled-boxes.png", width: "2172", height: "724",
-      alt: "Four cardboard boxes labeled Box A, Box B, Box C, and Box D."
-    }),
-    element("img", null, {
       src: "img/box-a-coin.png", width: "2172", height: "724",
       alt: "The coin is shown at Box A as an example of a possible location."
     }),
@@ -166,14 +162,14 @@ function appendReply(parent, reply) {
 }
 
 function chatPanel(puzzle, next) {
-  const section = element("section", null, { id: "chat-panel", role: "tabpanel", "aria-labelledby": "chat-tab" });
+  const section = element("section", null, { class: "panel", "aria-labelledby": "chat-title" });
   const transcript = element("div", null, { class: "transcript", role: "log", "aria-label": "Conversation" });
   const form = element("form");
   const message = element("textarea", null, { id: "message", rows: "4", maxlength: "500", required: "" });
   const send = element("button", "Send", { type: "submit" });
   const status = element("p", null, { class: "status", role: "status" });
   form.append(element("label", "Message", { for: "message" }), message, send, status);
-  section.append(transcript, form);
+  section.append(element("h2", "AI Helper", { id: "chat-title" }), transcript, form);
   const history = [];
 
   function renderTurn(label, text, isReply = false) {
@@ -209,52 +205,6 @@ function chatPanel(puzzle, next) {
   return section;
 }
 
-function sidebar(puzzle, next) {
-  const aside = element("aside", null, { class: "panel", "aria-label": "Puzzle resources" });
-  if (phase !== "practice") {
-    aside.append(element("p", "No AI, notes, or tip sheet during this test."));
-    return aside;
-  }
-  if (!chatEnabled) {
-    aside.append(element("h2", "Tip sheet"), tipSheet());
-    return aside;
-  }
-
-  const tabs = element("div", null, { class: "tabs", role: "tablist", "aria-label": "Practice resources" });
-  const tips = element("div", null, { id: "tip-panel", role: "tabpanel", "aria-labelledby": "tip-tab", tabindex: "0" });
-  tips.append(tipSheet());
-  const helper = chatPanel(puzzle, next);
-  const panels = [tips, helper];
-  const buttons = ["Tip sheet", "AI Helper"].map((label, index) =>
-    element("button", label, {
-      type: "button", role: "tab", id: index ? "chat-tab" : "tip-tab", "aria-controls": panels[index].id
-    })
-  );
-
-  function select(index, focus = false) {
-    buttons.forEach((button, i) => {
-      button.setAttribute("aria-selected", index === i);
-      button.tabIndex = index === i ? 0 : -1;
-      panels[i].hidden = index !== i;
-    });
-    if (focus) buttons[index].focus();
-  }
-
-  buttons.forEach((button, index) => {
-    button.addEventListener("click", () => select(index));
-    button.addEventListener("keydown", event => {
-      const destination = { ArrowLeft: 1 - index, ArrowRight: 1 - index, Home: 0, End: 1 }[event.key];
-      if (destination === undefined) return;
-      event.preventDefault();
-      select(destination, true);
-    });
-  });
-  tabs.append(...buttons);
-  aside.append(tabs, ...panels);
-  select(0);
-  return aside;
-}
-
 function showPuzzle(index) {
   const puzzle = puzzles[index];
   const frame = element("div", null, { class: "split" });
@@ -274,7 +224,19 @@ function showPuzzle(index) {
   form.append(options, next);
   card.append(element("h1", phaseTitles[phase] + " · Puzzle " + (index + 1) + " of " + puzzles.length),
     element("p", "One box holds a coin. Exactly one statement is true."), statements, form);
-  frame.append(card, sidebar(puzzle, next));
+  if (phase === "practice") {
+    const tips = element("aside", null, { class: "panel", "aria-label": "Tip sheet" });
+    tips.append(element("h2", "Tip sheet"), tipSheet());
+    const left = element("div", null, { class: "puzzle-stack" });
+    left.append(card, tips);
+    frame.append(left);
+    if (chatEnabled) frame.append(chatPanel(puzzle, next));
+    else frame.className = "puzzle-stack narrow";
+  } else {
+    const restriction = element("aside", null, { class: "panel" });
+    restriction.append(element("p", "No AI, notes, or tip sheet during this test."));
+    frame.append(card, restriction);
+  }
   show(frame);
   stepStart = performance.now();
 
