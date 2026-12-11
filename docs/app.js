@@ -39,17 +39,23 @@ function panel(title) {
 
 function tipSheet() {
   const content = element("div", null, { class: "tip-content" });
+  const steps = element("ol");
+  steps.append(
+    element("li", "Assume the coin is in one box and check whether each statement would be true or false."),
+    element("li", "Count how many statements are true. Remember, exactly one statement must be true."),
+    element("li", "If two statements contradict each other, exactly one must be true. Therefore, all other statements must be false.")
+  );
   content.append(
+    element("p", "Four boxes (A, B, C, D) hold one coin in total."),
     element("img", null, {
       src: "img/four-labeled-boxes.png", width: "2172", height: "724",
       alt: "Four cardboard boxes labeled Box A, Box B, Box C, and Box D."
     }),
-    element("p", "Four boxes (A, B, C, D) hold one coin in total."),
     element("img", null, {
-      src: "img/assume-coin-in-box.png", width: "1774", height: "887",
-      alt: "Step 1. Assume the coin is in one box. Box A is shown as an example hypothesis."
+      src: "img/box-a-coin.png", width: "2172", height: "724",
+      alt: "The coin is shown at Box A as an example of a possible location."
     }),
-    element("p", "Exactly one of the four statements is true. To solve it: (1) Pretend the coin is in one box and check whether each statement would be true or false. (2) Count the true statements. (3) Keep the box only if exactly one statement is true. (4) If two statements contradict each other, exactly one of them is true, so the other statements must be false.")
+    steps
   );
   return content;
 }
